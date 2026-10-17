@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-10-18
+
+### Added
+- `ntool wire [<id>...] [--filter S] [-n N] [--raw] [--session N]` — print exchanges
+  as raw HTTP messages (request line, headers, body, then status line, headers,
+  body) with a timestamp banner, for pasting into backend questions and issues.
+  WebSocket upgrades are followed by their frames.
+- Captures now record the HTTP version, reason phrase and request start time.
+
+### Changed
+- Binary bodies are stored as binary instead of latin-1 "text"; multipart bodies
+  keep their text fields and replace binary parts with a size note.
+- Bodies decode as UTF-8 before falling back to the guessed charset (fixes
+  mojibake in non-ASCII form fields).
+- Masking covers form-encoded bodies and snake_case keys (`access_token`,
+  `password` in `a=b&password=…`), keeps the auth scheme (`Bearer <masked>`) and
+  cookie names.
+
 ## [0.1.0] - 2026-08-19
 
 ### Added

@@ -77,13 +77,57 @@ def _body(message):
     if length == 0:
         return {"len": 0, "text": "", "truncated": False, "binary": False}
     content_type = message.headers.get("content-type", "")
-    text = message.get_text(strict=False)
+    boundary = re.search(r'boundary="?([^";]+)"?', content_type) if content_type.startswith("multipart/") else None
+    if boundary:
+        text = _multipart_text(content, boundary.group(1).encode("latin-1"))
+    else:
+        text = _decode_text(message, content)
     if text is None:
         return {"len": length, "text": None, "truncated": True, "binary": True,
                 "content_type": content_type}
     limit = _max_body()
     truncated = len(text) > limit
     return {"len": length, "text": text[:limit], "truncated": truncated, "binary": False}
+
+
+def _decode_text(message, content):
+    # UTF-8 first: mitmproxy's charset guess falls back to latin-1, which turns
+    # images into "text" and non-ASCII form fields into mojibake.
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        text = message.get_text(strict=False) if message is not None else None
+    if text is None or _looks_binary(text):
+        return None
+    return text
+
+
+def _looks_binary(text):
+    sample = text[:4096]
+    if "\x00" in sample:
+        return True
+    control = sum(1 for char in sample
+                  if (ord(char) < 32 and char not in "\t\n\r\f") or 0x7f <= ord(char) < 0xa0)
+    return control > len(sample) * 0.1
+
+
+def _multipart_text(content, boundary):
+    # Keep each part's headers and text; replace binary payloads (photos, video) with a size note.
+    delimiter = b"--" + boundary
+    pieces = content.split(delimiter)
+    rendered = [pieces[0].decode("utf-8", "replace")]
+    for piece in pieces[1:]:
+        head, separator, payload = piece.partition(b"\r\n\r\n")
+        if not separator:
+            rendered.append(piece.decode("utf-8", "replace"))
+            continue
+        trailer = b"\r\n" if payload.endswith(b"\r\n") else b""
+        payload = payload[:len(payload) - len(trailer)]
+        text = _decode_text(None, payload)
+        if text is None:
+            text = f"<<binary part omitted: {len(payload)} bytes>>"
+        rendered.append(head.decode("utf-8", "replace") + "\r\n\r\n" + text + trailer.decode())
+    return delimiter.decode("latin-1").join(rendered)
 
 
 def _write_record(record):
@@ -103,6 +147,7 @@ def _http_record(flow, kind):
     record = {
         "id": flow.id,
         "ts": time.time(),
+        "req_ts": request.timestamp_start,
         "client": os.environ.get("NTOOL_CLIENT", ""),
         "kind": kind,
         "replay": bool(getattr(flow, "is_replay", None)),
@@ -112,9 +157,12 @@ def _http_record(flow, kind):
         "port": request.port,
         "path": request.path,
         "url": request.pretty_url,
+        "http_version": request.http_version,
         "req_headers": _headers(request),
         "req_body": _body(request),
         "status": response.status_code if response is not None else None,
+        "reason": response.reason if response is not None else None,
+        "resp_http_version": response.http_version if response is not None else None,
         "resp_headers": _headers(response) if response is not None else None,
         "resp_body": _body(response) if response is not None else None,
         "duration_ms": duration_ms,

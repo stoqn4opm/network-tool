@@ -69,7 +69,24 @@ ntool show <id> --raw            # reveal tokens/bodies verbatim
 ntool hosts                      # wss/CDN hosts discovered from session/init responses
 ```
 
-Credentials (auth headers, cookies, `accessToken`/`password`-style body fields, query strings) are **masked by default**; `--raw` reveals them.
+Credentials (auth headers, cookies, `accessToken`/`password`-style body fields — JSON and form-encoded — and query strings) are **masked by default**; `--raw` reveals them.
+
+## Share an exchange (raw HTTP)
+
+```bash
+ntool wire <id>                      # one exchange as raw HTTP: request, blank line, response
+ntool wire <id> <id> …               # several, in the order they were sent
+ntool wire --filter login -n 3       # the last 3 matching exchanges
+ntool wire <id> > login-401.http     # paste-ready file for a backend question or an issue
+```
+
+Each exchange is printed the way it travels as an HTTP message: request line, headers in their captured order and case, blank line, body, then the status line, response headers and body. A `###` banner above each one carries the request's ISO-8601 timestamp (with UTC offset, so the backend can find it in their logs) and the duration. WebSocket upgrades are followed by their frames. Bodies are printed byte-for-byte as captured, not pretty-printed.
+
+What is not literal:
+- **HTTP/2** travels as binary frames. It is shown in HTTP/1.1 text form with `HTTP/2` in the request and status lines, and the `:authority` pseudo-header as `host`.
+- **Compressed bodies** (`content-encoding: gzip`/`br`) are shown decoded. The headers are kept as sent, and the banner names the encoding.
+- **Binary bodies** and binary multipart parts (photos, video) are replaced by a `<<binary … omitted: N bytes>>` line. Text form fields stay.
+- **Credentials are masked** by default (`<masked:len=N>`, keeping the `Bearer` scheme and cookie names), so the output is safe to paste. `--raw` prints them verbatim.
 
 ## Override (breakpoint / modify)
 
@@ -106,7 +123,7 @@ ntool view probe1                      # browse a saved capture in the mitmweb U
 ## How it works
 
 - A mitmproxy addon (`capture.py`, runs inside mitmproxy's bundled interpreter) writes each flow to a greppable JSONL under `~/.network-tool/captures/`, discovers runtime-only hosts from `session/init`, and applies the override rules. mitmproxy's own `-w` writes the binary `.flows` alongside for replay.
-- The reader (`flow_read.py`, system `python3`, stdlib only) formats and masks that JSONL for `list`/`show`/`export`.
+- The reader (`flow_read.py`, system `python3`, stdlib only) formats and masks that JSONL for `list`/`show`/`wire`/`export`.
 - Everything you capture stays local under `~/.network-tool/` (git-ignored; never committed).
 
 ## Requirements

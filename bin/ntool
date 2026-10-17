@@ -3,7 +3,7 @@
 # ntool — agent-drivable mitmproxy wrapper for capturing iOS + web API traffic.
 # See README.md. macOS bash 3.2 safe; no set -e (many optional lookups).
 
-NTOOL_VERSION="0.1.0"
+NTOOL_VERSION="0.2.0"
 
 # MARK: - Path resolution (installed via Homebrew, or run from a git checkout)
 
@@ -252,7 +252,7 @@ cmd_capture_off() {
   rm -f "$META_FILE"
 }
 
-# MARK: - inspect (list / show / export)
+# MARK: - inspect (list / show / wire / export)
 
 _resolve_session_flag() { # consumes --session NAME from args, echoes name; prints rest to fd
   :  # handled inline in each command below
@@ -283,6 +283,18 @@ cmd_show() {
   done
   [ -n "$id" ] || die "usage: ntool show <id> [--raw] [--session NAME]"
   _read show "$(session_jsonl "$session")" "$id" $raw
+}
+
+cmd_wire() {
+  local session="live" args=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --session) session="$2"; shift ;;
+      *) args=( "${args[@]}" "$1" ) ;;
+    esac
+    shift
+  done
+  _read wire "$(session_jsonl "$session")" "${args[@]}"
 }
 
 cmd_hosts() {
@@ -435,6 +447,8 @@ ntool $NTOOL_VERSION — capture & manipulate iOS + web API traffic (mitmproxy w
   ntool capture off                   stop capture (restores proxy if used)
   ntool list [--session N] [--filter S] [-n N] [--raw]
   ntool show <id> [--raw] [--session N]
+  ntool wire [<id>...] [--filter S] [-n N] [--raw] [--session N]
+                                      exchanges as raw HTTP messages (request + response), for sharing
   ntool replay <id> [--fresh-token] [--bundle <id>] [--session N]
   ntool rules show | set '<json>' | clear | edit | path
   ntool session save <name> | load <name> | list | export [name] [--trim|--har|--raw]
@@ -454,6 +468,7 @@ case "${1:-help}" in
   capture) shift; cmd_capture "$@" ;;
   list)    shift; cmd_list "$@" ;;
   show)    shift; cmd_show "$@" ;;
+  wire)    shift; cmd_wire "$@" ;;
   replay)  shift; cmd_replay "$@" ;;
   rules)   shift; cmd_rules "$@" ;;
   session) shift; cmd_session "$@" ;;
