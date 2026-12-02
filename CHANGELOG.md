@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-02
+
+### Changed
+- `ntool replay --fresh-token` works for any app that keeps its token in
+  `UserDefaults`: `--bundle <app bundle id>` and `--key <defaults key>` say where
+  the token is (both required), and `--header <name>` picks the header
+  (default `Authorization`). The header keeps the scheme the recorded request
+  used. It no longer guesses an app and a header from the request's host.
+- `ntool hosts` lists the hosts named by URLs inside any JSON response, instead
+  of only one handshake path's response.
+- Masking covers any header whose name contains `authentication`, `token`,
+  `api-key`, `apikey`, `secret` or `password`, and any body field whose name
+  ends in `token`, `password`, `secret`, `apikey` or `authentication`
+  (`X-Access-Token`, `pushToken`, `clientSecret` …), instead of lists of
+  specific names. A JSON document carried inside a JSON string (an echo
+  service's `data` field) is still not masked.
+- README and `examples/rules.json` use generic app names, hosts and paths. The
+  README names the current place to approve mitmproxy's network extension and
+  says that iOS-simulator apps need `--proxy`.
+
 ## [0.2.0] - 2026-10-18
 
 ### Added

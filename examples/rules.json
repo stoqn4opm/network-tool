@@ -21,7 +21,7 @@
   },
   {
     "_comment": "Let the real response through, then tweak it (status-conditioned).",
-    "match": { "url": "/api/v1/me", "status": 200 },
+    "match": { "url": "/api/me", "status": 200 },
     "action": { "type": "mutate_response", "json": { "premium": true } }
   }
 ]

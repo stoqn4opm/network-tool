@@ -3,7 +3,7 @@
 # ntool — agent-drivable mitmproxy wrapper for capturing iOS + web API traffic.
 # See README.md. macOS bash 3.2 safe; no set -e (many optional lookups).
 
-NTOOL_VERSION="0.2.0"
+NTOOL_VERSION="0.3.0"
 
 # MARK: - Path resolution (installed via Homebrew, or run from a git checkout)
 
@@ -326,17 +326,22 @@ cmd_rules() {
 # MARK: - replay
 
 cmd_replay() {
-  local id="" fresh=0 bundle="" session="live"
+  local id="" fresh=0 bundle="" key="" header="Authorization" session="live"
   while [ $# -gt 0 ]; do
     case "$1" in
       --fresh-token) fresh=1 ;;
       --bundle) bundle="$2"; shift ;;
+      --key) key="$2"; shift ;;
+      --header) header="$2"; shift ;;
       --session) session="$2"; shift ;;
       *) id="$1" ;;
     esac
     shift
   done
-  [ -n "$id" ] || die "usage: ntool replay <id> [--fresh-token] [--bundle <id>]"
+  [ -n "$id" ] || die "usage: ntool replay <id> [--fresh-token --bundle <app id> --key <defaults key> [--header <name>]] [--session N]"
+  if [ $fresh -eq 1 ] && { [ -z "$bundle" ] || [ -z "$key" ]; }; then
+    die "--fresh-token needs --bundle <app bundle id> and --key <UserDefaults key that holds the token>"
+  fi
   require_mitmproxy
   local src; src="$(session_flows "$session")"
   [ -f "$src" ] || die "no capture flows for session '$session'"
@@ -348,17 +353,12 @@ cmd_replay() {
 
   local extra=()
   if [ $fresh -eq 1 ]; then
-    local host header scheme token
-    host="$(_read show "$(session_jsonl "$session")" "$id" --raw 2>/dev/null | awk 'NR<=3{print}' | grep -Eo '[a-z0-9.-]+\.[a-z]+' | head -1)"
-    case "$host" in
-      *api.example.com*) header="X-Session-Token"; scheme=""; bundle="${bundle:-com.example.app}" ;;
-      *) header="Authorization"; scheme="Bearer "; bundle="${bundle:-com.example.other}" ;;
-    esac
-    token="$(lift_token "$bundle")"
-    [ -n "$token" ] || die "could not lift token from $bundle (is that app signed in on the booted sim?)"
-    export NTOOL_FRESH_TOKEN="$token" NTOOL_FRESH_HEADER="$header" NTOOL_FRESH_SCHEME="$scheme"
+    local token
+    token="$(lift_token "$bundle" "$key")"
+    [ -n "$token" ] || die "no text value under '$key' in $bundle's preferences on the booted simulator (is the app installed and signed in, and does it keep the token in UserDefaults rather than the Keychain?)"
+    export NTOOL_FRESH_TOKEN="$token" NTOOL_FRESH_HEADER="$header"
     extra=( -s "$FRESHEN" )
-    log "replaying with fresh token from $bundle ($header)"
+    log "replaying with a fresh token from $bundle ($header)"
   fi
 
   : > "$CAPTURES_DIR/replay.jsonl"
@@ -449,11 +449,13 @@ ntool $NTOOL_VERSION — capture & manipulate iOS + web API traffic (mitmproxy w
   ntool show <id> [--raw] [--session N]
   ntool wire [<id>...] [--filter S] [-n N] [--raw] [--session N]
                                       exchanges as raw HTTP messages (request + response), for sharing
-  ntool replay <id> [--fresh-token] [--bundle <id>] [--session N]
+  ntool replay <id> [--fresh-token --bundle <app id> --key <defaults key> [--header <name>]] [--session N]
+                                      re-send a request; --fresh-token takes the token from the app's
+                                      UserDefaults on the booted simulator (header keeps its scheme)
   ntool rules show | set '<json>' | clear | edit | path
   ntool session save <name> | load <name> | list | export [name] [--trim|--har|--raw]
   ntool view [session]                open a saved capture in the mitmweb UI (read-only)
-  ntool hosts                         runtime-discovered wss/CDN hosts
+  ntool hosts                         hosts named by URLs inside JSON responses (socket/CDN hosts)
   ntool version
 
 Tokens are masked in output by default; pass --raw to reveal them.

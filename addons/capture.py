@@ -10,8 +10,8 @@ Responsibilities:
      JSON-Lines file ($NTOOL_HOME/captures/<session>.jsonl) that the `ntool`
      CLI reads back. The binary `.flows` file (written by mitmdump's own `-w`)
      is kept alongside for replay; this JSONL is purely for inspection.
-  2. Discover runtime-only hosts (chat WebSocket + CDN bases) from `session/init`
-     responses and record them, because they are never hardcoded in the apps.
+  2. Record the hosts named by URLs inside JSON responses (WebSocket and CDN
+     hosts an app is often only told about at runtime, never hardcoded).
   3. Apply request/response overrides from a hot-reloaded rules.json.
 
 Environment (all optional, defaulted):
@@ -60,6 +60,10 @@ def _max_body():
         return int(os.environ.get("NTOOL_MAX_BODY", "262144"))
     except ValueError:
         return 262144
+
+
+# JSON responses larger than this are not searched for hosts.
+_MAX_DISCOVERY_BYTES = 2 * 1024 * 1024
 
 
 # MARK: - Body & header extraction
@@ -172,14 +176,16 @@ def _http_record(flow, kind):
     return record
 
 
-# MARK: - Runtime host discovery (session/init)
+# MARK: - Runtime host discovery (URLs inside JSON responses)
 
 def _discover_hosts(flow):
-    if not flow.request.path.rstrip("/").endswith("/session/init"):
+    response = flow.response
+    if response is None or "json" not in response.headers.get("content-type", "").lower():
         return
-    if flow.response is None:
+    content = response.content
+    if not content or len(content) > _MAX_DISCOVERY_BYTES:
         return
-    body = flow.response.get_text(strict=False)
+    body = response.get_text(strict=False)
     if not body:
         return
     try:
@@ -215,7 +221,7 @@ def _discover_hosts(flow):
         with open(path, "a", encoding="utf-8") as handle:
             for host in fresh:
                 handle.write(host + "\n")
-        logger.info("ntool: discovered hosts from session/init: %s", ", ".join(fresh))
+        logger.info("ntool: discovered hosts in %s: %s", flow.request.path.split("?")[0], ", ".join(fresh))
 
 
 # MARK: - Overrides (hot-reloaded rules.json)

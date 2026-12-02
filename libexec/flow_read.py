@@ -26,17 +26,17 @@ import sys
 import urllib.parse
 
 SENSITIVE_HEADERS = {
-    "authorization", "x-session-token", "cookie", "set-cookie",
-    "x-api-key", "proxy-authorization", "x-auth-token",
+    "authorization", "proxy-authorization", "cookie", "set-cookie",
 }
-# Compared after lowercasing and dropping non-alphanumerics, so `access_token`,
-# `accessToken` and `access-token` are one entry.
-SENSITIVE_KEYS = {
-    "token", "accesstoken", "refreshtoken", "idtoken", "authtoken", "sessiontoken",
-    "password", "passwd", "newpassword", "oldpassword", "currentpassword",
-    "confirmpassword", "passwordconfirmation", "secret", "clientsecret",
-    "apikey", "authorization", "xsessiontoken",
-}
+# Any other header whose lowercased name contains one of these is masked too:
+# `x-api-key`, `x-auth-token`, `x-access-token`, a custom `*-authentication` …
+SENSITIVE_HEADER_FRAGMENTS = ("authentication", "token", "api-key", "apikey", "secret", "password")
+# Body field names are compared after lowercasing and dropping non-alphanumerics,
+# so `access_token`, `accessToken` and `access-token` are one name. A name is
+# masked when it is in SENSITIVE_KEYS or ends in one of SENSITIVE_KEY_SUFFIXES
+# (`accessToken`, `X-Access-Token`, `newPassword`, `clientSecret`, `x-api-key` …).
+SENSITIVE_KEYS = {"passwd", "passwordconfirmation", "authorization"}
+SENSITIVE_KEY_SUFFIXES = ("token", "password", "secret", "apikey", "authentication")
 JSON_STRING_FIELD = re.compile(r'"((?:[^"\\]|\\.)*)"(\s*:\s*)"((?:[^"\\]|\\.)*)"')
 FORM_FIELD = re.compile(r'(^|&)([^=&]+)=([^&]*)')
 AUTH_SCHEME = re.compile(r'^([A-Za-z][\w-]*) (\S.*)$')
@@ -49,12 +49,18 @@ def mask_value(value):
 
 
 def is_sensitive_key(name):
-    return re.sub(r"[^a-z0-9]", "", (name or "").lower()) in SENSITIVE_KEYS
+    normalized = re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    return normalized in SENSITIVE_KEYS or normalized.endswith(SENSITIVE_KEY_SUFFIXES)
+
+
+def is_sensitive_header(name):
+    lowered = (name or "").lower()
+    return lowered in SENSITIVE_HEADERS or any(fragment in lowered for fragment in SENSITIVE_HEADER_FRAGMENTS)
 
 
 def mask_header(name, value):
     lowered = name.lower()
-    if lowered not in SENSITIVE_HEADERS:
+    if not is_sensitive_header(lowered):
         return value
     if lowered == "cookie":
         return "; ".join(_mask_cookie_pair(pair) for pair in value.split("; "))

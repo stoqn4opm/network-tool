@@ -43,19 +43,19 @@ ntool setup --browser    # system-wide only (one sudo prompt)
 ntool doctor             # environment / status check
 ```
 
-The first `--mode local` capture asks macOS to approve mitmproxy's network extension once (**System Settings ▸ Network ▸ Filters**) — approve it.
+The first `--mode local` capture asks macOS to approve mitmproxy's network extension once (**System Settings ▸ General ▸ Login Items & Extensions ▸ Network Extensions**; on older macOS **System Settings ▸ Network ▸ Filters**) — approve it.
 
 ## Capture
 
 ```bash
-ntool capture on --sim MyApp          # capture just the simulator app (no sudo)
+ntool capture on --sim MyApp           # capture just one app's process (no sudo; see the note below)
 ntool capture on --web "Google Chrome" # capture just a browser process
 ntool capture on --proxy               # route the whole system (sim + real browser) via mitmproxy
-ntool capture on --sim MyApp --headless "~m (POST|PUT)"   # no live UI, filtered to POST/PUT
+ntool capture on --web curl --headless "~m (POST|PUT)"     # no live UI, filtered to POST/PUT
 ntool capture off                      # stop (restores prior proxy settings if --proxy was used)
 ```
 
-- **Routing.** `--sim`/`--web` use mitmproxy's `local` mode (scoped to one process, **no sudo**). `--proxy` sets the macOS system proxy (needs your password; **restart the Simulator** afterwards) and captures everything at once.
+- **Routing.** `--sim`/`--web` use mitmproxy's `local` mode (scoped to one process, **no sudo**). `--proxy` sets the macOS system proxy (needs your password; **restart the Simulator** afterwards) and captures everything at once. iOS-simulator apps escape `local` mode (zero flows was measured with Xcode 26.4 / iOS 26.4), so capture them with `--proxy`.
 - **Live view.** By default capture runs the `mitmweb` front-end — open **http://127.0.0.1:8081** to watch traffic in a Charles-like browser UI while it records. `--headless` skips the UI.
 - **Filter.** Any trailing argument is a [mitmproxy filter](https://docs.mitmproxy.org/stable/concepts/filters/) limiting what's saved, e.g. `"~d api\.example\.com"`, `"~m POST"`, `"!~a"` (no assets).
 
@@ -63,10 +63,10 @@ ntool capture off                      # stop (restores prior proxy settings if 
 
 ```bash
 ntool list                       # recent flows: id  method  status  host  path
-ntool list --filter chat -n 20   # filter + last 20
+ntool list --filter login -n 20  # filter + last 20
 ntool show <id>                  # full request/response (tokens MASKED)
 ntool show <id> --raw            # reveal tokens/bodies verbatim
-ntool hosts                      # wss/CDN hosts discovered from session/init responses
+ntool hosts                      # hosts named by URLs inside JSON responses (socket/CDN hosts)
 ```
 
 Credentials (auth headers, cookies, `accessToken`/`password`-style body fields — JSON and form-encoded — and query strings) are **masked by default**; `--raw` reveals them.
@@ -104,10 +104,13 @@ Actions: `mutate_request` (`headers`, `set_json`, `set_body`), `replace_response
 
 ```bash
 ntool replay <id>                # re-fire a captured HTTP request through client-replay
-ntool replay <id> --fresh-token  # swap in the current token from the booted sim (defeats stale-auth 401s)
+ntool replay <id> --fresh-token --bundle com.example.app --key authToken
+                                 # swap in the app's current token from the booted sim (defeats stale-auth 401s)
 ```
 
-WebSocket flows can't be replayed (mitmproxy limitation) — `ntool` refuses them with a clear message. Replayed results land in the `replay` session (`ntool show <id> --session replay`).
+WebSocket flows can't be replayed (mitmproxy limitation) — `ntool` refuses them with a clear message. Replayed results land in the `replay` session (`ntool show <id> --session replay`). Override rules are not applied to replays.
+
+`--fresh-token` reads the token the app keeps in its standard `UserDefaults` on the booted simulator: `--bundle` names the app, `--key` the defaults key. It goes into the `Authorization` header (`--header <name>` picks another) and keeps the scheme the recorded request used, so `Bearer <old>` becomes `Bearer <new>`. A token kept in the Keychain cannot be read this way: trigger the call in the app again and replay the new capture.
 
 ## Sessions
 
@@ -122,7 +125,7 @@ ntool view probe1                      # browse a saved capture in the mitmweb U
 
 ## How it works
 
-- A mitmproxy addon (`capture.py`, runs inside mitmproxy's bundled interpreter) writes each flow to a greppable JSONL under `~/.network-tool/captures/`, discovers runtime-only hosts from `session/init`, and applies the override rules. mitmproxy's own `-w` writes the binary `.flows` alongside for replay.
+- A mitmproxy addon (`capture.py`, runs inside mitmproxy's bundled interpreter) writes each flow to a greppable JSONL under `~/.network-tool/captures/`, records the hosts named by URLs inside JSON responses, and applies the override rules. mitmproxy's own `-w` writes the binary `.flows` alongside for replay.
 - The reader (`flow_read.py`, system `python3`, stdlib only) formats and masks that JSONL for `list`/`show`/`wire`/`export`.
 - Everything you capture stays local under `~/.network-tool/` (git-ignored; never committed).
 

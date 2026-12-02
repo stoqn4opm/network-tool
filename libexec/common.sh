@@ -50,17 +50,19 @@ booted_udid() {
     | head -1
 }
 
-# lift_token <bundle_id> — prints the x-session-token token from the booted sim
+# lift_token <bundle_id> <defaults_key> — prints the text value stored under
+# <defaults_key> in the app's standard UserDefaults on the booted simulator
 lift_token() {
-  local bundle="$1" container plist
+  local bundle="$1" key="$2" container plist
   container="$(xcrun simctl get_app_container booted "$bundle" data 2>/dev/null)" || return 1
   plist="$container/Library/Preferences/$bundle.plist"
   [ -f "$plist" ] || return 1
-  /usr/bin/python3 - "$plist" <<'PY'
+  /usr/bin/python3 - "$plist" "$key" <<'PY'
 import plistlib, sys
 try:
-    data = plistlib.load(open(sys.argv[1], "rb"))
-    print(data.get("x-session-token", ""))
+    value = plistlib.load(open(sys.argv[1], "rb")).get(sys.argv[2])
+    if isinstance(value, str):
+        print(value)
 except Exception:
     pass
 PY
