@@ -1,9 +1,9 @@
 class NetworkTool < Formula
   desc "Agent-drivable mitmproxy wrapper for capturing iOS and web API traffic"
   homepage "https://github.com/stoqn4opm/network-tool"
-  url "https://github.com/stoqn4opm/network-tool/archive/refs/tags/v0.2.0.tar.gz"
-  # shasum -a 256 of the v0.2.0 tag tarball. Not used by --HEAD.
-  sha256 "cafb3e8d038ca63cd63115ef7c86a25691ef96266d2ef17b73e368e4750e6ee0"
+  url "https://github.com/stoqn4opm/network-tool/archive/refs/tags/v0.3.0.tar.gz"
+  # shasum -a 256 of the v0.3.0 tag tarball. Not used by --HEAD.
+  sha256 "1c00194650def1c13e3abefe9eb929819c5bd16ad1431e034a776ada25523180"
   license "MIT"
   head "https://github.com/stoqn4opm/network-tool.git", branch: "main"
 
